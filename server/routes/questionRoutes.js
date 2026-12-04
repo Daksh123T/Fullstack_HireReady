@@ -1,10 +1,21 @@
 import express from 'express';
+import { waitUntil } from '@vercel/functions';
 import Question from '../models/Question.js';
 import User from '../models/User.js';
 import {
   getAiStatusMeta,
   replenishIfLowUnseen,
 } from '../services/questionGenerator.js';
+
+const runBackground = (promise) => {
+  const safe = Promise.resolve(promise).catch((err) => {
+    console.error('[Questions] Background task error:', err?.message || err);
+  });
+  if (process.env.VERCEL) {
+    waitUntil(safe);
+  }
+  return safe;
+};
 
 const router = express.Router();
 
@@ -149,22 +160,26 @@ router.get('/next-question', async (req, res, next) => {
       });
     }
 
-    void User.updateOne(
-      { _id: req.user.id },
-      { $addToSet: { seenQuestions: chosen._id } }
-    ).catch((err) => {
-      console.error('[Questions] Failed to update seenQuestions:', err.message);
-    });
+    runBackground(
+      User.updateOne(
+        { _id: req.user.id },
+        { $addToSet: { seenQuestions: chosen._id } }
+      ).catch((err) => {
+        console.error('[Questions] Failed to update seenQuestions:', err.message);
+      })
+    );
 
     const updatedSeenIds = [...seenIds, chosen._id];
     const refillTopic = topicFilter || chosen.topic;
     if (refillTopic) {
-      void replenishIfLowUnseen({
-        round,
-        topic: refillTopic,
-        difficulty,
-        seenIds: updatedSeenIds,
-      });
+      runBackground(
+        replenishIfLowUnseen({
+          round,
+          topic: refillTopic,
+          difficulty,
+          seenIds: updatedSeenIds,
+        })
+      );
     }
 
     return res.json({ question: chosen });
@@ -260,12 +275,14 @@ router.get('/:round', async (req, res, next) => {
 
     // Record served questions as seen for this user without blocking response
     if (returnedIds.length > 0) {
-      void User.updateOne(
-        { _id: req.user.id },
-        { $addToSet: { seenQuestions: { $each: returnedIds } } }
-      ).catch((err) => {
-        console.error('[Questions] Failed to update seenQuestions:', err.message);
-      });
+      runBackground(
+        User.updateOne(
+          { _id: req.user.id },
+          { $addToSet: { seenQuestions: { $each: returnedIds } } }
+        ).catch((err) => {
+          console.error('[Questions] Failed to update seenQuestions:', err.message);
+        })
+      );
     }
 
     // Background refill when unseen AI pool (source="ai") drops below 8
@@ -276,12 +293,14 @@ router.get('/:round', async (req, res, next) => {
       : DEFAULT_TOPICS_BY_ROUND[round] || [];
 
     topicsToCheck.forEach((t) => {
-      void replenishIfLowUnseen({
-        round,
-        topic: t,
-        difficulty: checkDifficulty,
-        seenIds: updatedSeenIds,
-      });
+      runBackground(
+        replenishIfLowUnseen({
+          round,
+          topic: t,
+          difficulty: checkDifficulty,
+          seenIds: updatedSeenIds,
+        })
+      );
     });
 
     return res.json({

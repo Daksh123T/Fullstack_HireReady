@@ -14,8 +14,38 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+const clientUrl = (process.env.CLIENT_URL || '').trim().replace(/\/+$/, '');
+const allowedOrigins = Array.from(
+  new Set(['http://localhost:5173', clientUrl].filter(Boolean))
+);
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow requests without Origin header (e.g. health checks / curl / server-to-server)
+    if (!origin) return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (allowedOrigins.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
+app.options('/{*splat}', cors(corsOptions));
 app.use(express.json({ limit: '15mb' }));
+
+// Ensure cached MongoDB Atlas connection before handling any request
+app.use(async (_req, _res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -67,4 +97,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;

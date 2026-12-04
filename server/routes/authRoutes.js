@@ -100,14 +100,15 @@ router.post('/register', async (req, res, next) => {
 
     resendCooldownMap.set(normalizedEmail, now.getTime());
 
-    // Send confirmation link asynchronously without blocking response
-    void sendVerificationEmail({
-      name: user.name,
-      email: user.email,
-      token: rawToken,
-    }).catch((mailErr) => {
+    try {
+      await sendVerificationEmail({
+        name: user.name,
+        email: user.email,
+        token: rawToken,
+      });
+    } catch (mailErr) {
       console.error('[Auth] Unexpected verification email error:', mailErr.message);
-    });
+    }
 
     return res.status(201).json({
       message: 'Check your mail to confirm your account',
@@ -146,9 +147,11 @@ router.post('/verify-email', async (req, res, next) => {
     user.verifyTokenExpires = null;
     await user.save();
 
-    void sendWelcomeEmail({ name: user.name, email: user.email }).catch((mailErr) => {
+    try {
+      await sendWelcomeEmail({ name: user.name, email: user.email });
+    } catch (mailErr) {
       console.error('[Auth] Unexpected welcome email error:', mailErr.message);
-    });
+    }
 
     return res.json({
       message: 'Email confirmed! Your account is now active.',
@@ -203,13 +206,15 @@ router.post('/resend-verification', async (req, res, next) => {
 
     resendCooldownMap.set(normalizedEmail, now.getTime());
 
-    void sendVerificationEmail({
-      name: user.name,
-      email: user.email,
-      token: rawToken,
-    }).catch((mailErr) => {
+    try {
+      await sendVerificationEmail({
+        name: user.name,
+        email: user.email,
+        token: rawToken,
+      });
+    } catch (mailErr) {
       console.error('[Auth] Unexpected resend email error:', mailErr.message);
-    });
+    }
 
     return res.json({
       message: 'Confirmation email resent. Check your inbox.',
@@ -252,10 +257,11 @@ router.post('/login', async (req, res, next) => {
 
     const token = signToken(user);
 
-    // Fire-and-forget login alert email so sign-in response is never blocked
-    void sendLoginAlertEmail({ name: user.name, email: user.email }).catch((mailErr) => {
+    try {
+      await sendLoginAlertEmail({ name: user.name, email: user.email });
+    } catch (mailErr) {
       console.error('[Auth] Unexpected login alert email error:', mailErr.message);
-    });
+    }
 
     return res.json({
       token,
@@ -344,10 +350,11 @@ router.post('/google', async (req, res, next) => {
 
     const token = signToken(user);
 
-    // Fire-and-forget login alert email so Google sign-in response is never blocked
-    void sendLoginAlertEmail({ name: user.name, email: user.email }).catch((mailErr) => {
+    try {
+      await sendLoginAlertEmail({ name: user.name, email: user.email });
+    } catch (mailErr) {
       console.error('[Auth] Unexpected Google login alert email error:', mailErr.message);
-    });
+    }
 
     return res.json({
       token,

@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { waitUntil } from '@vercel/functions';
 import Question, { computeQuestionHash } from '../models/Question.js';
 
 const VALID_ROUNDS = ['aptitude', 'technical'];
@@ -340,10 +341,21 @@ Each item in the JSON array MUST have these exact keys:
   }
 };
 
+const scheduleBackgroundTask = (promise) => {
+  const safePromise = Promise.resolve(promise).catch((err) => {
+    console.error('[AI QuestionGenerator] Background task failed:', err?.message || err);
+  });
+
+  if (process.env.VERCEL) {
+    waitUntil(safePromise);
+  }
+  return safePromise;
+};
+
 /**
  * Checks unseen AI question count (source="ai") for (round, topic, difficulty).
  * When unseen AI count drops below 8, triggers a background batch of 10
- * without awaiting so the user never waits.
+ * wrapped with Vercel waitUntil (and local non-blocking fallback when VERCEL is unset).
  */
 export const replenishIfLowUnseen = async ({
   round,
@@ -364,13 +376,15 @@ export const replenishIfLowUnseen = async ({
 
     const unseenAiCount = await Question.countDocuments(query);
     if (unseenAiCount < AI_REPLENISH_THRESHOLD) {
-      void generateQuestions(round, topic, difficulty, 10).catch((bgErr) => {
-        console.error(
-          `[AI QuestionGenerator] Background generation error for ${round}/${topic}/${difficulty}:`,
-          bgErr?.message || bgErr
-        );
-        recordGenerationError(`${round}/${topic}/${difficulty}`, bgErr);
-      });
+      scheduleBackgroundTask(
+        generateQuestions(round, topic, difficulty, 10).catch((bgErr) => {
+          console.error(
+            `[AI QuestionGenerator] Background generation error for ${round}/${topic}/${difficulty}:`,
+            bgErr?.message || bgErr
+          );
+          recordGenerationError(`${round}/${topic}/${difficulty}`, bgErr);
+        })
+      );
     }
   } catch (err) {
     console.error(

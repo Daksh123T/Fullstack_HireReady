@@ -8,8 +8,10 @@ import {
 } from '../data/mockData';
 import { evaluateDeliveryScore } from '../utils/speechAnalytics';
 
-// Base URL ready for backend connection later
-export const API_BASE_URL = 'http://localhost:5000/api';
+// Base API URL (must include /api, e.g. https://api.example.com/api)
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+).replace(/\/+$/, '');
 
 // Set VITE_USE_MOCK=false in .env when connecting to the live backend
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK !== 'false';
