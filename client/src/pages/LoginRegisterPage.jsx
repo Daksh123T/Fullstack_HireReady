@@ -1,21 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { GoogleLogin, useGoogleOAuth } from '@react-oauth/google';
+import { GoogleLogin } from '@react-oauth/google';
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
   Check,
   Eye,
   EyeOff,
-  MailCheck,
-  RefreshCw,
 } from 'lucide-react';
 import ethosPhoto from '../assets/sylva/card-ethos.jpg';
 import grovePhoto from '../assets/sylva/card-ecostove.jpg';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { resendVerificationEmail } from '../services/api';
 import { Spinner } from '../components/Spinner';
 import SylvaHero from '../components/SylvaHero';
 
@@ -33,16 +29,8 @@ export default function LoginRegisterPage() {
   const { isAuthenticated, login, loginWithGoogle, register } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { clientId: contextGoogleClientId } = useGoogleOAuth();
-
-  const googleClientId = (
-    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    contextGoogleClientId ||
-    ''
-  ).trim();
-  const hasGoogleClientId = Boolean(
-    googleClientId && !googleClientId.startsWith('your_google_client_id')
-  );
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const hasGoogleClientId = Boolean(googleClientId);
 
   const emailInputRef = useRef(null);
   const authSectionRef = useRef(null);
@@ -57,18 +45,6 @@ export default function LoginRegisterPage() {
   const [backendError, setBackendError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-
-  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [resending, setResending] = useState(false);
-
-  useEffect(() => {
-    if (resendCooldown <= 0) return undefined;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
 
   const trimmedEmail = email.trim();
   const isEmailValid = GMAIL_REGEX.test(trimmedEmail);
@@ -91,7 +67,6 @@ export default function LoginRegisterPage() {
   const allPasswordRulesMet = passwordChecks.every((r) => r.met);
   const isNameValid = !isRegister || name.trim().length >= 2;
   const canSubmit = isEmailValid && allPasswordRulesMet && isNameValid && !loading;
-  const isUnverifiedError = backendError.toLowerCase().includes('confirm your email');
 
   const handleToggleMode = () => {
     setIsRegister((prev) => !prev);
@@ -117,32 +92,6 @@ export default function LoginRegisterPage() {
     journeyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleResendEmail = async (targetEmail) => {
-    if (!targetEmail || resending || resendCooldown > 0) return;
-    setResending(true);
-    try {
-      const data = await resendVerificationEmail(targetEmail);
-      showToast(data.message || 'Confirmation email resent!', 'success');
-      setResendCooldown(60);
-    } catch (err) {
-      const retryAfter = err?.response?.data?.retryAfterSeconds;
-      if (retryAfter) setResendCooldown(retryAfter);
-      showToast(
-        err?.response?.data?.message || 'Failed to resend confirmation email.',
-        'error'
-      );
-    } finally {
-      setResending(false);
-    }
-  };
-
-  const handleBackToLogin = () => {
-    setPendingVerificationEmail('');
-    setIsRegister(false);
-    setBackendError('');
-    setPassword('');
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setEmailTouched(true);
@@ -159,17 +108,17 @@ export default function LoginRegisterPage() {
     setLoading(true);
     try {
       if (isRegister) {
-        const res = await register({
+        await register({
           name: name.trim(),
           email: trimmedEmail,
           password,
         });
-        setPendingVerificationEmail(trimmedEmail.toLowerCase());
-        setResendCooldown(60);
-        showToast(
-          res?.message || 'Check your mail to confirm your account',
-          'success'
-        );
+        setIsRegister(false);
+        setEmail(trimmedEmail);
+        setPassword('');
+        setEmailTouched(true);
+        setBackendError('');
+        showToast('Account created! Please sign in.', 'success');
       } else {
         await login({ email: trimmedEmail, password });
         showToast('Signed in successfully!', 'success');
@@ -236,7 +185,6 @@ export default function LoginRegisterPage() {
         headingLetterSpacing={-0.006}
         isRegister={isRegister}
         onToggleAuthMode={() => {
-          setPendingVerificationEmail('');
           setIsRegister((prev) => !prev);
           setBackendError('');
           handleStartPracticingClick();
@@ -250,104 +198,30 @@ export default function LoginRegisterPage() {
           id="auth-panel"
           className="animate-editorial-delay rounded-none border border-[#B9CBAA]/55 bg-[#F8F8F2]/94 p-7 sm:p-8 text-[#20251F] backdrop-blur-md"
         >
-          {pendingVerificationEmail ? (
-            <div>
-              <div className="flex h-11 w-11 items-center justify-center border border-[#173D2B] bg-[#FFFFFF] text-[#173D2B]">
-                <MailCheck className="h-5 w-5" />
+          <div>
+            <div className="flex items-baseline justify-between border-b border-[#B9CBAA]/60 pb-4">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#557B45]">
+                  {isRegister ? 'Candidate Registration' : 'Candidate Portal'}
+                </p>
+                <h2 className="mt-1 font-editorial text-3xl font-light tracking-[-0.015em] text-[#173D2B]">
+                  {isRegister ? 'Create your account' : 'Sign in to HireReady'}
+                </h2>
               </div>
-
-              <h2 className="mt-6 font-editorial text-3xl font-light tracking-[-0.015em] text-[#173D2B]">
-                Check your mail
-              </h2>
-
-              <p className="mt-3 inline-block rounded-full border border-[#557B45]/45 bg-[#FFFFFF] px-3.5 py-1 font-mono-num text-xs text-[#173D2B]">
-                {pendingVerificationEmail}
-              </p>
-
-              <p className="mt-4 text-sm font-light leading-relaxed text-[#777C75]">
-                We sent a confirmation link. Open your email and click Confirm to
-                activate your account.
-              </p>
-
-              <div className="mt-7 space-y-3">
-                <button
-                  type="button"
-                  disabled={resending || resendCooldown > 0}
-                  onClick={() => handleResendEmail(pendingVerificationEmail)}
-                  className="btn-pill flex w-full items-center justify-center gap-2 bg-[#173D2B] px-6 py-3 text-sm font-normal text-[#FFFFFF] hover:bg-[#557B45] disabled:cursor-not-allowed disabled:bg-[#777C75]/55 cursor-pointer"
-                >
-                  {resending ? (
-                    <>
-                      <Spinner size="sm" className="border-white/30 border-t-white" />
-                      <span>Sending...</span>
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4" />
-                      <span>
-                        {resendCooldown > 0
-                          ? `Resend email (${resendCooldown}s)`
-                          : 'Resend email'}
-                      </span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleBackToLogin}
-                  className="btn-pill inline-flex w-full items-center justify-center gap-2 border border-[#173D2B] bg-[#FFFFFF] px-5 py-2.5 text-sm font-normal text-[#173D2B] hover:bg-[#173D2B] hover:text-[#FFFFFF] cursor-pointer"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Back to login</span>
-                </button>
-              </div>
+              <span className="font-mono-num text-xs text-[#777C75]">@gmail.com</span>
             </div>
-          ) : (
-            <div>
-              <div className="flex items-baseline justify-between border-b border-[#B9CBAA]/60 pb-4">
-                <div>
-                  <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#557B45]">
-                    {isRegister ? 'Candidate Registration' : 'Candidate Portal'}
-                  </p>
-                  <h2 className="mt-1 font-editorial text-3xl font-light tracking-[-0.015em] text-[#173D2B]">
-                    {isRegister ? 'Create your account' : 'Sign in to HireReady'}
-                  </h2>
+
+            {backendError && (
+              <div
+                role="alert"
+                className="mt-5 border border-[#173D2B] bg-[#173D2B] px-4 py-3 text-xs font-normal text-[#FFFFFF]"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#B9CBAA]" />
+                  <span>{backendError}</span>
                 </div>
-                <span className="font-mono-num text-xs text-[#777C75]">@gmail.com</span>
               </div>
-
-              {backendError && (
-                <div
-                  role="alert"
-                  className="mt-5 border border-[#173D2B] bg-[#173D2B] px-4 py-3 text-xs font-normal text-[#FFFFFF] space-y-2.5"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#B9CBAA]" />
-                    <span>{backendError}</span>
-                  </div>
-
-                  {isUnverifiedError && isEmailValid && (
-                    <button
-                      type="button"
-                      disabled={resending || resendCooldown > 0}
-                      onClick={() => handleResendEmail(trimmedEmail)}
-                      className="btn-pill inline-flex items-center gap-1.5 border border-[#B9CBAA] bg-transparent px-3.5 py-1.5 text-[11px] font-medium text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#173D2B] disabled:opacity-60 cursor-pointer"
-                    >
-                      {resending ? (
-                        <Spinner size="sm" />
-                      ) : (
-                        <RefreshCw className="h-3 w-3" />
-                      )}
-                      <span>
-                        {resendCooldown > 0
-                          ? `Resend confirmation email (${resendCooldown}s)`
-                          : 'Resend confirmation email'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
+            )}
 
               <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
                 {isRegister && (
@@ -579,8 +453,7 @@ export default function LoginRegisterPage() {
                     : 'Not registered? Create an account'}
                 </button>
               </div>
-            </div>
-          )}
+          </div>
         </div>
       </SylvaHero>
 

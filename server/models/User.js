@@ -28,19 +28,7 @@ const userSchema = new mongoose.Schema(
     },
     isVerified: {
       type: Boolean,
-      default: false,
-    },
-    verifyTokenHash: {
-      type: String,
-      default: null,
-    },
-    verifyTokenExpires: {
-      type: Date,
-      default: null,
-    },
-    lastVerificationSentAt: {
-      type: Date,
-      default: null,
+      default: true,
     },
     seenQuestions: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Question' }],

@@ -12,14 +12,10 @@ const protect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('isVerified email name');
+    const user = await User.findById(decoded.id).select('email name');
 
     if (!user) {
       return res.status(401).json({ message: 'Not authorized, user not found' });
-    }
-
-    if (!user.isVerified) {
-      return res.status(403).json({ message: 'Please confirm your email first' });
     }
 
     req.user = {

@@ -19,7 +19,6 @@
     "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.14.0",
-    "multer": "^2.5.0",
-    "nodemailer": "^10.6.3"
+    "multer": "^2.5.0"
   }
 }

@@ -113,10 +113,6 @@ export const loginUser = async ({ email, password }) => {
     throw createApiError('Incorrect password', 401);
   }
 
-  if (existingUser.isVerified === false) {
-    throw createApiError('Please confirm your email first', 403);
-  }
-
   const safeUser = {
     id: existingUser.id,
     name: existingUser.name,
@@ -167,101 +163,19 @@ export const registerUser = async ({ name, email, password }) => {
     throw createApiError('This Gmail ID is already registered', 409);
   }
 
-  const verifyToken = `mock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const newUser = {
     id: `usr-${Date.now()}`,
     name: name.trim(),
     email: normalizedEmail,
     password,
-    isVerified: false,
-    verifyToken,
-    verifyTokenExpires: Date.now() + 24 * 60 * 60 * 1000,
-    lastVerificationSentAt: Date.now(),
+    isVerified: true,
   };
 
   saveMockUsers([...users, newUser]);
 
   return {
-    message: 'Check your mail to confirm your account',
+    message: 'Account created successfully',
   };
-};
-
-export const verifyEmailToken = async (token) => {
-  if (!USE_MOCK_API) {
-    const { data } = await apiClient.post('/auth/verify-email', { token });
-    return data;
-  }
-
-  await delay(450);
-  const trimmed = String(token || '').trim();
-  if (!trimmed) {
-    throw createApiError('Verification token is missing', 400);
-  }
-
-  const users = getMockUsers();
-  const idx = users.findIndex((u) => u.verifyToken === trimmed);
-  if (idx === -1) {
-    throw createApiError('Invalid or already used confirmation link.', 400);
-  }
-
-  if (!users[idx].verifyTokenExpires || users[idx].verifyTokenExpires < Date.now()) {
-    throw createApiError(
-      'Confirmation link has expired. Please request a new one.',
-      400
-    );
-  }
-
-  const updated = [...users];
-  updated[idx] = {
-    ...updated[idx],
-    isVerified: true,
-    verifyToken: null,
-    verifyTokenExpires: null,
-  };
-  saveMockUsers(updated);
-
-  return { message: 'Email confirmed! Your account is now active.' };
-};
-
-export const resendVerificationEmail = async (email) => {
-  if (!USE_MOCK_API) {
-    const { data } = await apiClient.post('/auth/resend-verification', { email });
-    return data;
-  }
-
-  await delay(450);
-  const normalizedEmail = String(email || '').trim().toLowerCase();
-  const users = getMockUsers();
-  const idx = users.findIndex((u) => u.email.toLowerCase() === normalizedEmail);
-
-  if (idx === -1) {
-    throw createApiError('This Gmail ID is not registered', 404);
-  }
-
-  if (users[idx].isVerified !== false) {
-    throw createApiError('This account is already verified. Please sign in.', 400);
-  }
-
-  const lastSent = users[idx].lastVerificationSentAt || 0;
-  const elapsed = Date.now() - lastSent;
-  if (lastSent > 0 && elapsed < 60 * 1000) {
-    const retryAfter = Math.ceil((60 * 1000 - elapsed) / 1000);
-    throw createApiError(
-      `Please wait ${retryAfter}s before requesting another confirmation email.`,
-      429
-    );
-  }
-
-  const updated = [...users];
-  updated[idx] = {
-    ...updated[idx],
-    verifyToken: `mock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-    verifyTokenExpires: Date.now() + 24 * 60 * 60 * 1000,
-    lastVerificationSentAt: Date.now(),
-  };
-  saveMockUsers(updated);
-
-  return { message: 'Confirmation email resent. Check your inbox.' };
 };
 
 // --- Aptitude Round APIs ---

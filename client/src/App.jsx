@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { API_BASE_URL } from './services/api';
 import { AuthProvider } from './context/AuthContext';
 import { DriveProvider } from './context/DriveContext';
 import { ToastProvider } from './context/ToastContext';
@@ -10,7 +8,6 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import ChatWidget from './components/ChatWidget';
 import LoginRegisterPage from './pages/LoginRegisterPage';
-import VerifyEmailPage from './pages/VerifyEmailPage';
 import SelectionPage from './pages/SelectionPage';
 import AptitudePage from './pages/AptitudePage';
 import TechnicalPage from './pages/TechnicalPage';
@@ -30,32 +27,9 @@ function AuthenticatedLayout() {
   );
 }
 
-const ENV_GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
-const HAS_ENV_GOOGLE_CLIENT_ID = Boolean(
-  ENV_GOOGLE_CLIENT_ID && !ENV_GOOGLE_CLIENT_ID.startsWith('your_google_client_id')
-);
+const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 export default function App() {
-  const [googleClientId, setGoogleClientId] = useState(
-    HAS_ENV_GOOGLE_CLIENT_ID ? ENV_GOOGLE_CLIENT_ID : ''
-  );
-
-  useEffect(() => {
-    if (HAS_ENV_GOOGLE_CLIENT_ID) return;
-    let active = true;
-    fetch(`${API_BASE_URL}/auth/google-config`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.googleClientId) {
-          setGoogleClientId(data.googleClientId);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
   return (
     <GoogleOAuthProvider clientId={googleClientId}>
       <BrowserRouter>
@@ -65,7 +39,6 @@ export default function App() {
               <ChatProvider>
                 <Routes>
                   <Route path="/login" element={<LoginRegisterPage />} />
-                  <Route path="/verify-email" element={<VerifyEmailPage />} />
 
                   <Route element={<ProtectedRoute />}>
                     <Route element={<AuthenticatedLayout />}>
